@@ -1,0 +1,26 @@
+# Python virtual environments
+.venv/
+venv/
+ENV/
+env/
+
+# Python compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyTorch weights & checkpoints
+# Note: Keeping .pth files tracked since our fine-tuned weights are under 2MB
+checkpoints/
+
+# Output directories
+separated_sources/
+
+# Streamlit specific
+.streamlit/
+*.webm
+*.mp4
+
+# OS generated files
+.DS_Store
+Thumbs.db
