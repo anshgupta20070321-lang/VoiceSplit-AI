@@ -80,7 +80,7 @@ Ensure the following model weights are present in the root directory:
 - `fine_tuned_selector_v2.pth`
 - `fine_tuned_separators_v2.pth`
 
-*(If you are hosting this on GitHub, mention here where users can download these `.pth` files if they are too large for Git LFS).*
+
 
 ---
 
