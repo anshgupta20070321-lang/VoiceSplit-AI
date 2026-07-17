@@ -517,7 +517,25 @@ def separate_audio(mixture_path, num_speakers=None):
     finally:
         del mixture_tensor, wav_padded, slices, tf_rep, est_masks_list, output_wavs, output_cat
         free_gpu_memory()
+        
+    st.subheader("Emotion Analysis")
 
+    for speaker, result in emotion_results.items():
+
+        with st.expander(speaker):
+
+            st.metric(
+            "Dominant Emotion",
+            result["dominant_emotion"]
+            )
+
+            st.metric(
+            "Confidence",
+            f"{result['confidence']*100:.1f}%"
+            )
+
+            from emotion_dashboard import render_emotion_dashboard
+            render_emotion_dashboard(emotion_results)
 # ==========================================
 # 5. RUN SEPARATION ON YOUR FILES
 # ==========================================

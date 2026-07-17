@@ -2,7 +2,12 @@ import streamlit as st
 import os
 import tempfile
 import time
-
+from emotion_dashboard import render_emotion_dashboard
+from emotion.pipeline import (
+    analyze_all_speakers,
+    print_summary,
+    save_json,
+)
 # We import the separate_audio function from our modified pipeline script
 try:
     from run_pipeline import separate_audio
@@ -273,8 +278,34 @@ if st.button("Separate & Enhance Audio", type="primary"):
             results = separate_audio(tmp_path, num_speakers=num_speakers)
             status_box.empty()
 
+            emotion_results = None
+
+    # ----------------------------------------------------
+    # Run emotion recognition after separation succeeds
+    # ----------------------------------------------------
+            if results and results.get("status") == "success":
+
+                speaker_paths = {}
+
+                for track in results["tracks"]:
+            # Prefer enhanced audio if available
+                    if track["enh_path"] and os.path.exists(track["enh_path"]):
+                        speaker_paths[f"Speaker {track['speaker_idx']}"] = track["enh_path"]
+                    else:
+                        speaker_paths[f"Speaker {track['speaker_idx']}"] = track["raw_path"]
+
+                emotion_results = analyze_all_speakers(
+            speaker_paths,
+            window_sec=3.0,
+            hop_sec=3.0,
+                )
+
+    # ----------------------------------------------------
+    # No speech
+    # ----------------------------------------------------
             if results is None or results.get("status") == "no_speech":
                 msg = results.get("message", "No speech detected.") if results else "No speech detected."
+
                 st.markdown(f"""
                 <div class="nospeech">
                     <div class="ns-icon">&#128263;</div>
@@ -283,55 +314,81 @@ if st.button("Separate & Enhance Audio", type="primary"):
                 </div>
                 """, unsafe_allow_html=True)
 
+    # ----------------------------------------------------
+    # Success
+    # ----------------------------------------------------
             elif results.get("status") == "success":
+
                 n = results["num_speakers_detected"]
 
                 st.markdown(f"""
-                <div class="success-hdr">
-                    <h2><span class="grad">Separation Complete</span></h2>
-                    <p>Successfully isolated <strong>{n}</strong> speaker{'s' if n > 1 else ''} from your audio</p>
+            <div class="success-hdr">
+            <h2><span class="grad">Separation Complete</span></h2>
+            <p>Successfully isolated <strong>{n}</strong> speaker{'s' if n > 1 else ''} from your audio</p>
+            </div>
+            """, unsafe_allow_html=True)
+
+            dist = results.get("distinctness_pct")
+            sisdr = results.get("avg_sisdr_db")
+
+            cards = f'<div class="metric-row"><div class="m-card mc-blue"><p class="m-val v-blue">{n}</p><p class="m-label">Speakers Detected</p></div>'
+
+            if dist is not None:
+                cards += f'<div class="m-card mc-green"><p class="m-val v-green">{dist:.0f}%</p><p class="m-label">Track Distinctness</p></div>'
+
+            if sisdr is not None:
+                cards += f'<div class="m-card mc-purple"><p class="m-val v-purple">{sisdr:.1f} dB</p><p class="m-label">Avg Pairwise SI-SDR</p></div>'
+
+            cards += '</div>'
+            st.markdown(cards, unsafe_allow_html=True)
+
+            av_cls = ["av1", "av2", "av3", "av4", "av5"]
+
+            for track in results["tracks"]:
+
+                idx = track["speaker_idx"]
+                ac = av_cls[(idx - 1) % 5]
+
+                st.markdown(f"""
+                <div class="spk-card">
+                    <div class="spk-head">
+                        <div class="spk-av {ac}">{idx}</div>
+                        <div>
+                            <p class="spk-name">Speaker {idx}</p>
+                        </div>
+                    </div>
                 </div>
                 """, unsafe_allow_html=True)
 
-                dist = results.get("distinctness_pct")
-                sisdr = results.get("avg_sisdr_db")
-                cards = f'<div class="metric-row"><div class="m-card mc-blue"><p class="m-val v-blue">{n}</p><p class="m-label">Speakers Detected</p></div>'
-                if dist is not None:
-                    cards += f'<div class="m-card mc-green"><p class="m-val v-green">{dist:.0f}%</p><p class="m-label">Track Distinctness</p></div>'
-                if sisdr is not None:
-                    cards += f'<div class="m-card mc-purple"><p class="m-val v-purple">{sisdr:.1f} dB</p><p class="m-label">Avg Pairwise SI-SDR</p></div>'
-                cards += '</div>'
-                st.markdown(cards, unsafe_allow_html=True)
+                a1, a2 = st.columns(2)
 
-                av_cls = ["av1", "av2", "av3", "av4", "av5"]
-                for track in results["tracks"]:
-                    idx = track["speaker_idx"]
-                    ac = av_cls[(idx - 1) % 5]
+                with a1:
+                    st.markdown(
+                    '<div class="audio-tag raw">Raw Separation (8 kHz)</div>',
+                    unsafe_allow_html=True,
+                    )
+                    if os.path.exists(track["raw_path"]):
+                        st.audio(track["raw_path"])
 
-                    st.markdown(f"""
-                    <div class="spk-card">
-                        <div class="spk-head">
-                            <div class="spk-av {ac}">{idx}</div>
-                            <div>
-                                <p class="spk-name">Speaker {idx}</p>
-                            </div>
-                        </div>
-                    </div>
-                    """, unsafe_allow_html=True)
+                with a2:
+                    st.markdown(
+                    '<div class="audio-tag enh">Enhanced (48 kHz)</div>',
+                    unsafe_allow_html=True,
+                    )
+                    if track["enh_path"] and os.path.exists(track["enh_path"]):
+                        st.audio(track["enh_path"])
 
-                    a1, a2 = st.columns(2)
-                    with a1:
-                        st.markdown('<div class="audio-tag raw">Raw Separation (8 kHz)</div>', unsafe_allow_html=True)
-                        if os.path.exists(track["raw_path"]):
-                            st.audio(track["raw_path"])
-                    with a2:
-                        st.markdown('<div class="audio-tag enh">Enhanced (48 kHz)</div>', unsafe_allow_html=True)
-                        if track["enh_path"] and os.path.exists(track["enh_path"]):
-                            st.audio(track["enh_path"])
+        # ----------------------------------------------------
+        # Emotion Dashboard (ONLY ONCE)
+        # ----------------------------------------------------
+            if emotion_results:
+                st.markdown("---")
+                render_emotion_dashboard(emotion_results)
 
         except Exception as e:
             status_box.empty()
             st.error(f"Processing error: {e}")
+
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)

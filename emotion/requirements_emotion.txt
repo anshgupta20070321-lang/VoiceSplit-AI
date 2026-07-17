@@ -1,0 +1,14 @@
+# Emotion module dependencies.
+# SpeechBrain has been fully removed (it was pulling in an unrelated k2
+# import chain on speechbrain>=1.1 -- speechbrain.integrations.k2_fsa ->
+# ModuleNotFoundError: k2 -- even though the SER model itself never used k2).
+
+# REMOVE if currently installed and only used for emotion recognition:
+# speechbrain
+
+# ADD:
+transformers>=4.40.0
+torch>=2.0.0
+librosa>=0.10.0
+soundfile>=0.12.0
+huggingface_hub>=0.20.0

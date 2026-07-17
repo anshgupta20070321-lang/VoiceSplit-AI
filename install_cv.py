@@ -2,10 +2,11 @@ import urllib.request
 import zipfile
 import os
 import subprocess
+import tempfile
 
 url = 'https://github.com/modelscope/ClearerVoice-Studio/archive/refs/heads/main.zip'
-zip_path = r'C:\Users\HP\AppData\Local\Temp\clearvoice2.zip'
-extract_path = r'C:\Users\HP\AppData\Local\Temp\clearvoice_src2'
+zip_path = os.path.join(tempfile.gettempdir(), 'clearvoice2.zip')
+extract_path = os.path.join(tempfile.gettempdir(), 'clearvoice_src2')
 
 print('Downloading...')
 urllib.request.urlretrieve(url, zip_path)
